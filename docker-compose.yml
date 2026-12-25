@@ -1,0 +1,76 @@
+# App, worker, PostgreSQL and Redis together, as agreed.
+#   cp .env.example .env   # then edit it
+#   docker compose up -d
+# The web service runs `prisma migrate deploy` before it starts.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-sinzo}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-sinzo}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER:-sinzo} -d $${POSTGRES_DB:-sinzo}']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--save', '60', '1']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build: { context: ., dockerfile: Dockerfile }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sinzo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sinzo}
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - '${PORT:-3000}:3000'
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  worker:
+    build: { context: ., dockerfile: Dockerfile.worker }
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-sinzo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sinzo}
+      REDIS_URL: redis://redis:6379/0
+      WHATSAPP_DATA_DIR: /data/whatsapp
+    volumes:
+      - ./data/whatsapp:/data/whatsapp
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  # The single reverse proxy. Start with:  docker compose --profile proxy up -d
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    profiles: ['proxy']
+    ports:
+      - '80:80'
+      - '443:443'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - web
+
+volumes:
+  db-data:
+  caddy-data:
+  caddy-config:

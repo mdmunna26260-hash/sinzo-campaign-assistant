@@ -1,0 +1,80 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Anek Bangla Variable', system-ui, sans-serif;
+  --font-serif: Georgia, 'Times New Roman', serif;
+  --font-logo: 'Charm', cursive;
+
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-paper: #faf9f7;
+  --color-sunk: #f3f0ea;
+  --color-ink: #141414;
+  --color-muted: #6b6358;
+  --color-line: #e5e1da;
+  --color-edge: #94897a;
+  --color-brass: #9a7b4f;
+  --color-brass-ink: #745a35;
+  --color-brass-soft: #f4ede2;
+  --color-danger: #a5332a;
+  --color-danger-soft: #faedeb;
+  --color-ok: #2e6b4f;
+  --color-ok-soft: #eaf3ee;
+  --color-warn: #835500;
+  --color-warn-soft: #fcf3df;
+  /* The look of an outgoing WhatsApp message, for previews. */
+  --color-bubble: #e2f5d9;
+
+  --radius-control: 3px;
+  --radius-card: 6px;
+}
+
+@layer base {
+  html {
+    background: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-brass-soft);
+  }
+  button:not(:disabled),
+  summary,
+  select {
+    cursor: pointer;
+  }
+  dialog::backdrop {
+    background: rgb(20 20 20 / 0.4);
+  }
+  /* Safari zooms in on fields with text smaller than 16px. */
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-ink);
+    width: 1.125rem;
+    height: 1.125rem;
+    flex-shrink: 0;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      transition-duration: 0s !important;
+      animation-duration: 0s !important;
+    }
+  }
+}

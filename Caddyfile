@@ -1,0 +1,16 @@
+# The one proxy in front of the app. It terminates TLS and adds the headers the
+# app trusts; exactly one proxy must sit in front (see docs/OPERATIONS.md).
+{
+  admin off
+}
+
+:80 {
+  encode zstd gzip
+  reverse_proxy web:3000
+}
+
+# After DNS points here, Caddy gets a certificate by itself:
+# sinzo.example.com {
+#   encode zstd gzip
+#   reverse_proxy web:3000
+# }

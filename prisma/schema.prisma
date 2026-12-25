@@ -1,0 +1,622 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- people ---
+
+enum Role {
+  ADMIN
+  MANAGER
+  STAFF
+}
+
+model User {
+  id                 String    @id @default(cuid())
+  email              String    @unique
+  name               String
+  passwordHash       String
+  role               Role      @default(STAFF)
+  isActive           Boolean   @default(true)
+  mustChangePassword Boolean   @default(false)
+  lastLoginAt        DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  sessions          Session[]
+  notifications     Notification[]
+  ownedCampaigns    Campaign[]     @relation("CampaignOwner")
+  consentEvents     ConsentEvent[]
+  conversations     Conversation[]
+  assignedFollowUps FollowUp[]     @relation("FollowUpAssignee")
+}
+
+model Session {
+  /// SHA-256 of the cookie value. The cookie itself is never stored.
+  id         String   @id
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  expiresAt  DateTime
+  userAgent  String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Failed sign-ins of the last hours, used to slow down password guessing.
+/// Email and IP address are stored as keyed hashes.
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  emailHash String
+  ipHash    String
+  at        DateTime @default(now())
+
+  @@index([emailHash, at])
+  @@index([ipHash, at])
+}
+
+// ------------------------------------------------- contacts and consent ---
+
+enum ConsentStatus {
+  UNKNOWN
+  OPTED_IN
+  OPTED_OUT
+}
+
+enum SavedState {
+  UNKNOWN
+  YES
+  NO
+}
+
+/// How a consent change or opt-out reached the system.
+enum RecordVia {
+  MANUAL
+  BULK
+  IMPORT
+  CONVERSATION
+  CAMPAIGN
+  /// Undoes an entry that was a mistake.
+  CORRECTION
+}
+
+model Contact {
+  id             String        @id @default(cuid())
+  /// E.164, for example +8801712345678
+  phone          String        @unique
+  name           String?
+  tags           String[]      @default([])
+  segmentLabel   String?
+  /// Current state. ConsentEvent holds the history that led here.
+  consentStatus  ConsentStatus @default(UNKNOWN)
+  consentSource  String?
+  consentDate    DateTime?     @db.Date
+  notes          String?
+  lastPurchaseOn DateTime?     @db.Date
+  /// Saved in the business phone's address book. Needed to pick someone for a broadcast list.
+  inPhone        Boolean       @default(false)
+  /// The customer saved the business number. Needed for a broadcast to be delivered.
+  savedOurNumber SavedState    @default(UNKNOWN)
+  importBatchId  String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  consentEvents ConsentEvent[]
+  tasks         CampaignTask[]
+  conversations Conversation[]
+  followUps     FollowUp[]
+
+  @@index([consentStatus])
+  @@index([segmentLabel])
+  @@index([lastPurchaseOn])
+  @@index([createdAt])
+  @@index([importBatchId])
+}
+
+/// Append-only. Rows disappear only when the whole contact is deleted.
+model ConsentEvent {
+  id            String        @id @default(cuid())
+  contactId     String
+  contact       Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  status        ConsentStatus
+  source        String?
+  occurredOn    DateTime      @db.Date
+  /// Where the proof is kept, such as "Google Form responses, row 41".
+  evidence      String?
+  via           RecordVia
+  recordedById  String?
+  recordedBy    User?         @relation(fields: [recordedById], references: [id], onDelete: SetNull)
+  importBatchId String?
+  createdAt     DateTime      @default(now())
+
+  @@index([contactId, createdAt])
+}
+
+enum OptOutReason {
+  KEYWORD
+  ASKED
+  BLOCKED
+  OTHER
+}
+
+/// Numbers that must never be messaged. Kept by phone number, not by contact,
+/// so deleting or re-importing someone cannot bring them back.
+model Suppression {
+  id          String       @id @default(cuid())
+  phone       String       @unique
+  reason      OptOutReason
+  keyword     String?
+  note        String?
+  via         RecordVia
+  optedOutOn  DateTime     @db.Date
+  createdById String?
+  createdAt   DateTime     @default(now())
+
+  @@index([createdAt])
+}
+
+enum ImportKind {
+  CONTACTS
+  OPT_OUTS
+  PRODUCTS
+}
+
+enum ImportStatus {
+  PREVIEW
+  COMMITTED
+  CANCELLED
+  EXPIRED
+}
+
+model ImportBatch {
+  id          String       @id @default(cuid())
+  kind        ImportKind
+  fileName    String
+  status      ImportStatus @default(PREVIEW)
+  headers     Json
+  /// The uploaded rows. Cleared on commit, on cancel, and after 24 hours.
+  rows        Json?
+  /// Column mapping and options picked on the preview page.
+  choices     Json
+  rowCount    Int
+  totals      Json?
+  createdById String?
+  createdAt   DateTime     @default(now())
+  committedAt DateTime?
+
+  @@index([kind, createdAt])
+  @@index([status, createdAt])
+}
+
+// -------------------------------------------------------------- products ---
+
+enum Availability {
+  IN_STOCK
+  OUT_OF_STOCK
+  PREORDER
+  UNKNOWN
+}
+
+enum ProductSource {
+  ADMIN_EXPORT
+  FEED
+  MOCK
+}
+
+model Product {
+  id             String        @id @default(cuid())
+  sku            String?
+  name           String
+  /// Replaces `name` in messages. Survives product updates.
+  messageName    String?
+  price          Decimal?      @db.Decimal(12, 2)
+  compareAtPrice Decimal?      @db.Decimal(12, 2)
+  currency       String        @default("BDT")
+  availability   Availability  @default(UNKNOWN)
+  stockQty       Int?
+  description    String?
+  imageUrl       String?
+  productUrl     String?
+  category       String?
+  source         ProductSource
+  /// False once a full product list no longer contains it.
+  isActive       Boolean       @default(true)
+  lastSyncedAt   DateTime
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  campaigns CampaignProduct[]
+
+  @@index([sku])
+  @@index([productUrl])
+  @@index([name])
+  @@index([source, isActive])
+}
+
+enum SyncStatus {
+  RUNNING
+  SUCCEEDED
+  PARTIAL
+  FAILED
+}
+
+enum SyncTrigger {
+  MANUAL
+  SCHEDULED
+}
+
+model SyncRun {
+  id          String        @id @default(cuid())
+  source      ProductSource
+  trigger     SyncTrigger
+  status      SyncStatus    @default(RUNNING)
+  fileName    String?
+  created     Int           @default(0)
+  updated     Int           @default(0)
+  unchanged   Int           @default(0)
+  removed     Int           @default(0)
+  failed      Int           @default(0)
+  /// [{ row, message }], capped at 100 entries
+  errors      Json?
+  message     String?
+  startedById String?
+  startedAt   DateTime      @default(now())
+  finishedAt  DateTime?
+
+  @@index([startedAt])
+}
+
+// ------------------------------------------------- segments and messages ---
+
+model Segment {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  description String?
+  /// Validated by segmentRulesSchema in src/lib/segment-rules.ts
+  rules       Json
+  createdById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  campaigns Campaign[]
+}
+
+enum TemplateCategory {
+  GREETING
+  OFFER
+  NEW_ARRIVAL
+  REMINDER
+  OTHER
+}
+
+model MessageTemplate {
+  id          String           @id @default(cuid())
+  name        String           @unique
+  category    TemplateCategory @default(OTHER)
+  body        String
+  isArchived  Boolean          @default(false)
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  campaigns Campaign[]
+}
+
+enum QuickReplyTopic {
+  PRICE
+  DELIVERY
+  STOCK
+  RETURNS
+  OTHER
+}
+
+model QuickReply {
+  id        String          @id @default(cuid())
+  /// Same rules as WhatsApp Business: starts with "/", 25 characters, no spaces.
+  shortcut  String          @unique
+  topic     QuickReplyTopic @default(OTHER)
+  body      String
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+}
+
+// ------------------------------------------------------------- campaigns ---
+
+enum CampaignStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum SendMode {
+  ONE_BY_ONE
+  BROADCAST
+  /// Sent by a linked account through WhatsApp Web, without a person in the loop.
+  AUTO
+}
+
+model Campaign {
+  id           String           @id @default(cuid())
+  name         String
+  status       CampaignStatus   @default(DRAFT)
+  mode         SendMode         @default(ONE_BY_ONE)
+  segmentId    String?
+  segment      Segment?         @relation(fields: [segmentId], references: [id], onDelete: SetNull)
+  templateId   String?
+  template     MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  /// Copied from the template, then edited freely for this campaign.
+  messageBody  String
+  plannedOn    DateTime         @db.Date
+  ownerId      String?
+  owner        User?            @relation("CampaignOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  /// Days after a recorded send until a follow-up falls due. Null means none.
+  followUpDays Int?
+  notes        String?
+  /// When the send list was made.
+  startedAt    DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  createdById  String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  products      CampaignProduct[]
+  tasks         CampaignTask[]
+  lists         BroadcastList[]
+  conversations Conversation[]
+  followUps     FollowUp[]
+
+  @@index([status, plannedOn])
+}
+
+model CampaignProduct {
+  campaignId String
+  productId  String
+  position   Int      @default(0)
+  /// What the written messages say, so later price changes can be spotted.
+  writtenAs  Json?
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([campaignId, productId])
+}
+
+enum WhatsAppStatus {
+  WAITING
+  LINKED
+  OFFLINE
+}
+
+/// A WhatsApp account connected by scanning the QR code with the phone.
+model WhatsAppAccount {
+  id         String         @id @default(cuid())
+  label      String
+  /// Set after the scan: the account's phone number.
+  phone      String?
+  jid        String?
+  status     WhatsAppStatus @default(WAITING)
+  /// The newest QR to show in the browser. Cleared when the scan succeeds.
+  qr         String?
+  qrAt       DateTime?
+  /// Folder name under the data directory that holds this account's keys.
+  authDir    String         @unique
+  lastSeenAt DateTime?
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  tasks CampaignTask[]
+}
+
+enum TaskStatus {
+  NOT_SENT
+  SENT
+  DELIVERED
+  REPLIED
+  ORDERED
+  FAILED
+  OPTED_OUT
+}
+
+model CampaignTask {
+  id           String         @id @default(cuid())
+  campaignId   String
+  campaign     Campaign       @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  contactId    String?
+  contact      Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  position     Int
+  /// Emptied when the customer is deleted, because it holds their name.
+  messageText  String
+  status       TaskStatus     @default(NOT_SENT)
+  listId       String?
+  list         BroadcastList? @relation(fields: [listId], references: [id], onDelete: SetNull)
+  /// When the app recorded the send: a person marking it, or the linked account.
+  sentAt       DateTime?
+  statusAt     DateTime?
+  /// Auto-send: the linked account that sent it, and WhatsApp's own message id,
+  /// so delivery reports can be matched back to the person.
+  accountId    String?
+  account      WhatsAppAccount? @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  externalId   String?
+  deliveredAt  DateTime?
+  failureNote  String?
+  orderRef     String?
+  orderAmount  Decimal?       @db.Decimal(12, 2)
+  /// Holds a task for one person for a few minutes so two people don't send it.
+  claimedById  String?
+  claimedUntil DateTime?
+  updatedById  String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  followUps     FollowUp[]
+  conversations Conversation[]
+
+  @@unique([campaignId, contactId])
+  @@index([campaignId, status, position])
+  @@index([contactId])
+  @@index([sentAt])
+  @@index([accountId, sentAt])
+  @@index([externalId])
+}
+
+model BroadcastList {
+  id         String    @id @default(cuid())
+  campaignId String
+  campaign   Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  number     Int
+  name       String
+  sentAt     DateTime?
+  sentById   String?
+
+  tasks CampaignTask[]
+
+  @@unique([campaignId, number])
+  @@index([sentAt])
+}
+
+enum FollowUpStatus {
+  OPEN
+  DONE
+  CANCELLED
+}
+
+model FollowUp {
+  id             String         @id @default(cuid())
+  contactId      String
+  contact        Contact        @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  campaignId     String?
+  campaign       Campaign?      @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  taskId         String?
+  task           CampaignTask?  @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  conversationId String?
+  conversation   Conversation?  @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  dueOn          DateTime       @db.Date
+  note           String?
+  status         FollowUpStatus @default(OPEN)
+  /// Created by the campaign's follow-up setting. Closed by itself on a reply.
+  isAutomatic    Boolean        @default(false)
+  assignedToId   String?
+  assignedTo     User?          @relation("FollowUpAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  closedAt       DateTime?
+  createdById    String?
+  createdAt      DateTime       @default(now())
+
+  @@index([status, dueOn])
+  @@index([contactId])
+  @@index([taskId])
+}
+
+// --------------------------------------------------------- conversations ---
+
+enum ConversationOutcome {
+  ANSWERED
+  INTERESTED
+  ORDERED
+  COMPLAINT
+  OPTED_OUT
+  NO_ACTION
+}
+
+model Conversation {
+  id         String              @id @default(cuid())
+  contactId  String
+  contact    Contact             @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  campaignId String?
+  campaign   Campaign?           @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  taskId     String?
+  task       CampaignTask?       @relation(fields: [taskId], references: [id], onDelete: SetNull)
+  happenedOn DateTime            @db.Date
+  summary    String
+  outcome    ConversationOutcome
+  loggedById String?
+  loggedBy   User?               @relation(fields: [loggedById], references: [id], onDelete: SetNull)
+  createdAt  DateTime            @default(now())
+
+  followUps FollowUp[]
+
+  @@index([happenedOn])
+  @@index([contactId])
+  @@index([campaignId])
+}
+
+// ---------------------------------------------------------------- system ---
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String?
+  href      String?
+  /// One reminder per subject per day, however often the job runs.
+  dedupeKey String    @unique
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+/// Append-only. A database trigger rejects updates and deletes, except from
+/// the retention job.
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  at         DateTime @default(now())
+  userId     String?
+  userLabel  String
+  action     String
+  entityType String?
+  entityId   String?
+  summary    String
+  meta       Json?
+
+  @@index([at])
+  @@index([action, at])
+  @@index([entityType, entityId])
+}
+
+model AppSettings {
+  id                      Int      @id @default(1)
+  timezone                String   @default("Asia/Dhaka")
+  defaultCountry          String   @default("BD")
+  allowForeignNumbers     Boolean  @default(false)
+  nameFallback            String   @default("there")
+  optOutKeywords          String[] @default(["stop", "unsubscribe", "opt out", "remove me", "বন্ধ করুন"])
+  followUpDays            Int      @default(3)
+  /// WhatsApp's Help Center allows up to 256 people per list.
+  broadcastListSize       Int      @default(256)
+  /// What the phone shows under Settings > Broadcasts. Null when it shows nothing.
+  monthlyBroadcastLimit   Int?
+  /// Official wa.me links that open a chat with the text filled in. Off by default.
+  openChatLinks           Boolean  @default(false)
+  staleProductDays        Int      @default(3)
+  feedUrl                 String?
+  feedEveryHours          Int      @default(6)
+  feedEnabled             Boolean  @default(false)
+  catalogCountryOfOrigin  String?
+  keepConversationsMonths Int?
+  keepMessagesMonths      Int?
+  keepAuditMonths         Int?
+  /// Auto-send: seconds between two messages from one account. WhatsApp blocks
+  /// accounts that message too fast, so this is deliberately slow.
+  autoSendDelaySeconds    Int      @default(45)
+  /// Auto-send: the most messages one account may send in a day.
+  autoSendDailyCap        Int      @default(150)
+  /// Set by the demo seed. Shows a notice that the customers are made up.
+  demoData                Boolean  @default(false)
+  updatedAt               DateTime @updatedAt
+}
+
+/// Third-party secrets entered in Settings, encrypted with AES-256-GCM.
+model StoredSecret {
+  key        String   @id
+  ciphertext String
+  updatedAt  DateTime @updatedAt
+}

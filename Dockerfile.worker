@@ -1,0 +1,16 @@
+# The background worker: reminders, clean-up and feed checks. Same image as the
+# web app; only the command differs (dist/worker.mjs needs no node_modules).
+FROM node:24-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npx prisma generate
+RUN npx next build
+RUN node scripts/build-worker.mjs
+
+FROM node:24-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build /app ./
+CMD ["node", "dist/worker.mjs"]
