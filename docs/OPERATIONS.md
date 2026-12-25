@@ -83,6 +83,9 @@ cd /srv/sinzo && sh scripts/deploy.sh
 ```
 
 It pulls the newest commit, rebuilds the images and restarts the containers.
+The web and worker images share one build stage, so dependencies are downloaded
+once; the npm cache is kept between builds, so a slow link no longer means
+starting the download again.
 `.env`, the database volume and `data/whatsapp` (the linked accounts' keys) are
 never touched by it. Expect 3–5 minutes when only code changed, and up to an
 hour when `package-lock.json` changed, because `npm ci` re-downloads everything.

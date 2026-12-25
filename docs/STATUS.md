@@ -53,7 +53,8 @@ seeded demo database unless marked otherwise.
   was made. Sent / delivered / failed come back from the account itself; replies
   and orders stay human-entered. The campaign page shows the account it uses,
   what is waiting, how much went out today and when the last one went.
-- **Infrastructure:** Dockerfiles for web and worker, docker-compose with
+- **Infrastructure:** one Dockerfile with shared build and separate web/worker
+  targets, docker-compose with
   PostgreSQL, Redis and an optional Caddy proxy, `.env.example`, health check,
   worker jobs (reminders, clean-up, feed, auto-send), `create-admin`, demo seed,
   352 automated tests, typecheck and lint clean.
