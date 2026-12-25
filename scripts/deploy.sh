@@ -52,8 +52,16 @@ echo "==> health"
 # stack, so a hard-coded default could report someone else's 200.
 host_port="${PORT:-$(sed -n 's/^PORT=//p' .env 2>/dev/null | tail -1)}"
 host_port="${host_port:-3000}"
-code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${host_port}/api/health" || true)
-echo "http://127.0.0.1:${host_port}/api/health -> ${code}"
+# Next answers a second or two after the container starts, so give it a minute.
+code=000
+waited=0
+while [ "$waited" -lt 120 ]; do
+  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${host_port}/api/health" || true)
+  [ "$code" = "200" ] && break
+  sleep 3
+  waited=$((waited + 3))
+done
+echo "http://127.0.0.1:${host_port}/api/health -> ${code} (after ${waited}s)"
 if [ "$code" != "200" ]; then
   echo "==> health check failed: the app is not answering on port ${host_port}"
   echo "==> web logs:"
