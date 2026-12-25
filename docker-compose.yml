@@ -29,7 +29,8 @@ services:
       retries: 20
 
   web:
-    build: { context: ., dockerfile: Dockerfile }
+    # Ask for the stage by name: never rely on "last stage in the file".
+    build: { context: ., dockerfile: Dockerfile, target: web }
     restart: unless-stopped
     env_file: .env
     environment:

@@ -48,5 +48,15 @@ docker image prune -f >/dev/null
 echo "==> containers"
 docker compose ps --format '{{.Name}}  {{.Status}}'
 echo "==> health"
-curl -s -o /dev/null -w "api/health -> %{http_code}\n" \
-  "http://127.0.0.1:${PORT:-3000}/api/health" || true
+# Read the published port from .env: port 3000 on this host belongs to another
+# stack, so a hard-coded default could report someone else's 200.
+host_port="${PORT:-$(sed -n 's/^PORT=//p' .env 2>/dev/null | tail -1)}"
+host_port="${host_port:-3000}"
+code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${host_port}/api/health" || true)
+echo "http://127.0.0.1:${host_port}/api/health -> ${code}"
+if [ "$code" != "200" ]; then
+  echo "==> health check failed: the app is not answering on port ${host_port}"
+  echo "==> web logs:"
+  docker compose logs --tail 40 web || true
+  exit 1
+fi
