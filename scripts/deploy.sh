@@ -11,7 +11,10 @@ set -eu
 cd "$(dirname "$0")/.."
 
 echo "==> before: $(git log --oneline -1)"
-git pull --ff-only
+# This directory is a deployment copy of the repository: what GitHub has is what
+# runs here, so a local edit is thrown away rather than merging.
+git fetch --prune origin main
+git reset --hard origin/main
 echo "==> after:  $(git log --oneline -1)"
 
 # Rebuilding takes a while when the dependencies changed: npm ci runs inside the
