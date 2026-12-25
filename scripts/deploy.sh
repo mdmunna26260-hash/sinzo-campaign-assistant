@@ -19,7 +19,28 @@ echo "==> after:  $(git log --oneline -1)"
 
 # Rebuilding takes a while when the dependencies changed: npm ci runs inside the
 # image. It is safe to close the terminal; run it with nohup if you want that.
-docker compose up -d --build
+#
+# The download can die on a bad line (ECONNRESET / ETIMEDOUT). The npm cache is a
+# build cache mount, so a failed attempt keeps every package it already fetched:
+# retrying picks up where it stopped instead of starting from zero. Three tries
+# are normally enough.
+build_ok=0
+attempt=1
+while [ "$attempt" -le 3 ]; do
+  echo "==> build attempt $attempt of 3"
+  if docker compose build; then
+    build_ok=1
+    break
+  fi
+  echo "==> attempt $attempt failed, keeping the npm cache and trying again"
+  attempt=$((attempt + 1))
+  sleep 20
+done
+if [ "$build_ok" -ne 1 ]; then
+  echo "==> build failed three times; the old containers are still serving"
+  exit 1
+fi
+docker compose up -d
 
 # Old images pile up: two of them are a few GB together.
 docker image prune -f >/dev/null
@@ -27,5 +48,5 @@ docker image prune -f >/dev/null
 echo "==> containers"
 docker compose ps --format '{{.Name}}  {{.Status}}'
 echo "==> health"
-curl -s -o /dev/null -w 'http://127.0.0.1:%{port}/api/health -> %{http_code}\n' \
+curl -s -o /dev/null -w "api/health -> %{http_code}\n" \
   "http://127.0.0.1:${PORT:-3000}/api/health" || true

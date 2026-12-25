@@ -12,8 +12,9 @@ COPY package.json package-lock.json ./
 # thrown away: the next attempt continues instead of starting from zero. The
 # retries matter on slow links, where one stalled socket used to fail the build.
 RUN --mount=type=cache,target=/root/.npm \
-    npm ci --no-audit --no-fund \
-      --fetch-retries=6 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=180000 --fetch-timeout=900000
+    npm ci --no-audit --no-fund --prefer-offline --no-progress \
+      --maxsockets=4 \
+      --fetch-retries=8 --fetch-retry-mintimeout=20000 --fetch-retry-maxtimeout=180000 --fetch-timeout=900000
 COPY . .
 RUN npx prisma generate
 RUN npx next build
