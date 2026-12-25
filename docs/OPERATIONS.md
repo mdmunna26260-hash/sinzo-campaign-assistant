@@ -73,6 +73,24 @@ retention job runs with the setting turned on.
   back to the person with WhatsApp's message id and updates the task, which is
   where the campaign report's sent/delivered numbers come from.
 
+## Updating from GitHub
+
+The server directory `/srv/sinzo` is a git checkout of `sinzo-campaign-assistant`
+on GitHub, so an update is one command:
+
+```sh
+cd /srv/sinzo && sh scripts/deploy.sh
+```
+
+It pulls the newest commit, rebuilds the images and restarts the containers.
+`.env`, the database volume and `data/whatsapp` (the linked accounts' keys) are
+never touched by it. Expect 3–5 minutes when only code changed, and up to an
+hour when `package-lock.json` changed, because `npm ci` re-downloads everything.
+
+The server reads from GitHub through a read-only deploy key
+(`/root/.ssh/sinzo_deploy`, named "sinzo-vps" on the repository). No personal
+access token is stored on the server.
+
 ## Auto-send
 
 - The `auto-send` job runs every 30 seconds and sends **one message per account**
