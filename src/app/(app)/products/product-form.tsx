@@ -1,11 +1,8 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { Button } from '@/components/actions';
-import { Field, Label, Input, Textarea, Select } from '@/components/ui';
+import { ActionForm, AreaField, SelectField, SubmitButton, TextField } from '@/components/form';
+
 import { saveProduct } from './actions';
-import { useActionState } from 'react';
-import type { ActionResult } from '@/lib/action-result';
 
 type ProductRow = {
   id?: string;
@@ -22,79 +19,33 @@ type ProductRow = {
   productUrl?: string | null;
 };
 
+/** Add or edit one catalog row. The dialog closes when the save succeeds. */
 export function ProductForm({ initial, onDone }: { initial?: ProductRow; onDone: () => void }) {
-  const router = useRouter();
-  const [state, action, pending] = useActionState(
-    async (_previous: ActionResult | null, formData: FormData): Promise<ActionResult | null> => {
-      const result = await saveProduct(initial?.id ?? null, formData);
-      if (!result.ok) return result;
-      router.refresh();
-      onDone();
-      return result;
-    },
-    null,
-  );
-
   return (
-    <form action={action} className="flex flex-col gap-4">
-      {state && !state.ok && <div className="text-danger">{state.message}</div>}
-      <Field>
-        <Label>Name</Label>
-        <Input name="name" defaultValue={initial?.name} required />
-      </Field>
-      <Field>
-        <Label>Message Name (Optional)</Label>
-        <Input name="messageName" defaultValue={initial?.messageName ?? ''} />
-      </Field>
+    <ActionForm action={saveProduct.bind(null, initial?.id ?? null)} onDone={onDone} className="flex flex-col gap-4">
+      <TextField label="Name" name="name" defaultValue={initial?.name} required autoFocus />
+      <TextField label="Message name" name="messageName" optional defaultValue={initial?.messageName ?? ''} hint="Used by the {product} placeholder when it differs from the catalog name." />
       <div className="flex gap-4">
-        <Field className="flex-1">
-          <Label>Price</Label>
-          <Input name="price" type="number" step="0.01" defaultValue={initial?.price ?? ''} />
-        </Field>
-        <Field className="flex-1">
-          <Label>Compare at Price</Label>
-          <Input name="compareAtPrice" type="number" step="0.01" defaultValue={initial?.compareAtPrice ?? ''} />
-        </Field>
-        <Field className="w-24">
-          <Label>Currency</Label>
-          <Input name="currency" defaultValue={initial?.currency ?? 'BDT'} required />
-        </Field>
+        <TextField className="flex-1" label="Price" name="price" type="number" step="0.01" optional defaultValue={initial?.price ?? ''} />
+        <TextField className="flex-1" label="Compare at price" name="compareAtPrice" type="number" step="0.01" optional defaultValue={initial?.compareAtPrice ?? ''} />
+        <TextField className="w-24" label="Currency" name="currency" defaultValue={initial?.currency ?? 'BDT'} required />
       </div>
       <div className="flex gap-4">
-        <Field className="flex-1">
-          <Label>Availability</Label>
-          <Select name="availability" defaultValue={initial?.availability ?? 'UNKNOWN'}>
-            <option value="IN_STOCK">In Stock</option>
-            <option value="OUT_OF_STOCK">Out of Stock</option>
-            <option value="PREORDER">Preorder</option>
-            <option value="UNKNOWN">Unknown</option>
-          </Select>
-        </Field>
-        <Field className="flex-1">
-          <Label>SKU</Label>
-          <Input name="sku" defaultValue={initial?.sku ?? ''} />
-        </Field>
-        <Field className="flex-1">
-          <Label>Category</Label>
-          <Input name="category" defaultValue={initial?.category ?? ''} />
-        </Field>
+        <SelectField className="flex-1" label="Availability" name="availability" defaultValue={initial?.availability ?? 'UNKNOWN'}>
+          <option value="IN_STOCK">In stock</option>
+          <option value="OUT_OF_STOCK">Out of stock</option>
+          <option value="PREORDER">Preorder</option>
+          <option value="UNKNOWN">Unknown</option>
+        </SelectField>
+        <TextField className="flex-1" label="SKU" name="sku" optional defaultValue={initial?.sku ?? ''} />
+        <TextField className="flex-1" label="Category" name="category" optional defaultValue={initial?.category ?? ''} />
       </div>
-      <Field>
-        <Label>Description</Label>
-        <Textarea name="description" defaultValue={initial?.description ?? ''} rows={3} />
-      </Field>
-      <Field>
-        <Label>Image URL</Label>
-        <Input name="imageUrl" type="url" defaultValue={initial?.imageUrl ?? ''} />
-      </Field>
-      <Field>
-        <Label>Product Link</Label>
-        <Input name="productUrl" type="url" defaultValue={initial?.productUrl ?? ''} />
-      </Field>
-      <div className="mt-4 flex justify-end gap-3">
-        <Button type="button" tone="plain" onClick={onDone}>Cancel</Button>
-        <Button type="submit" tone="primary" pending={pending}>Save</Button>
+      <AreaField label="Description" name="description" optional rows={3} defaultValue={initial?.description ?? ''} />
+      <TextField label="Image URL" name="imageUrl" type="url" optional defaultValue={initial?.imageUrl ?? ''} />
+      <TextField label="Product link" name="productUrl" type="url" optional defaultValue={initial?.productUrl ?? ''} />
+      <div className="mt-2 flex justify-end gap-3">
+        <SubmitButton busy="Saving…">{initial ? 'Save changes' : 'Add product'}</SubmitButton>
       </div>
-    </form>
+    </ActionForm>
   );
 }
