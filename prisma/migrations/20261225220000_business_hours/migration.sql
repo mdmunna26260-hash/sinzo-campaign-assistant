@@ -1,0 +1,2 @@
+ALTER TABLE "AppSettings" ADD COLUMN "activeSendWindowStart" INTEGER NOT NULL DEFAULT 9;
+ALTER TABLE "AppSettings" ADD COLUMN "activeSendWindowEnd" INTEGER NOT NULL DEFAULT 18;

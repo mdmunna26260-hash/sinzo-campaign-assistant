@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { DialogButton } from '@/components/actions';
+import { ProductForm } from './product-form';
 import { FilterSelect, Filters, SearchBox } from '@/components/filters';
 import { ButtonLink, DownloadLink, Empty, Notice, PageHeader, Pages } from '@/components/ui';
 import { count } from '@/lib/text';
@@ -45,6 +46,7 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
             {settings.feedEnabled && mayManage && <SyncButton />}
             {mayManage && <DownloadLink href="/download/catalog">Catalog sheet</DownloadLink>}
             {mayManage && <ButtonLink look="primary" href="/products/import">Import CSV</ButtonLink>}
+            {mayManage && <DialogButton title="New Product" content={(close) => <ProductForm onDone={close} />}>New Product</DialogButton>}
           </>
         }
       >
@@ -104,6 +106,9 @@ export default async function ProductsPage({ searchParams }: { searchParams: Sea
                 currency: product.currency,
                 availability: product.availability,
                 category: product.category,
+                description: product.description,
+                imageUrl: product.imageUrl,
+                productUrl: product.productUrl,
                 updated: formatDay(product.lastSyncedAt),
                 stale: daysBetween(today(settings.timezone, product.lastSyncedAt), today(settings.timezone)) > freshness.staleAfterDays,
                 problems: problems.find((problem) => problem.productId === product.id)?.problems ?? [],

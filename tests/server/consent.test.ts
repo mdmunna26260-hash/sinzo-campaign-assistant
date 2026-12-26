@@ -97,7 +97,7 @@ describe('opting out', () => {
 
   test('cancels open reminders for this person', async () => {
     const contact = await makeContact({ agreed: true });
-    const campaign = await db.campaign.create({ data: { name: 'Eid', messageBody: 'Hi', plannedOn: new Date() } });
+    const campaign = await db.campaign.create({ data: { name: 'Eid', messageBodyB: null, messageBody: 'Hi', plannedOn: new Date() } });
     await db.followUp.create({ data: { contactId: contact.id, campaignId: campaign.id, dueOn: new Date(), isAutomatic: true } });
     await db.followUp.create({ data: { contactId: contact.id, dueOn: new Date(), note: 'Refund the jacket' } });
     await asked(contact.phone);
@@ -170,7 +170,7 @@ describe('changing a phone number', () => {
     const contact = await makeContact({ name: 'Rahim', agreed: true });
     const segmentId = await saveSegment(admin, null, { name: 'Everyone', description: '', rules: {} });
     const campaignId = await saveCampaign(admin, null, {
-      name: 'Eid offer', segmentId, templateId: null, mode: 'ONE_BY_ONE', messageBody: 'Hi {name}, reply STOP to stop.', productIds: [],
+      name: 'Eid offer', segmentId, templateId: null, mode: 'ONE_BY_ONE', messageBodyB: null, messageBody: 'Hi {name}, reply STOP to stop.', productIds: [], mediaUrls: [],
       plannedOn: TODAY, ownerId: admin.id!, followUpDays: 3, notes: '',
     });
     await startCampaign(admin, campaignId);

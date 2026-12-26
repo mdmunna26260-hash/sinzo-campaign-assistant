@@ -23,7 +23,9 @@ export type ComposerProps = {
     templateId: string | null;
     mode: SendMode;
     messageBody: string;
+    messageBodyB?: string | null;
     productIds: string[];
+    mediaUrls: string[];
     plannedOn: string;
     ownerId: string;
     followUpDays: number | null;
@@ -45,6 +47,7 @@ export function Composer({ id, initial, segments, templates, products, users, in
   const [segmentId, setSegmentId] = useState(initial.segmentId);
   const [templateId, setTemplateId] = useState(initial.templateId ?? '');
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set(initial.productIds));
+  const [mediaUrlsStr, setMediaUrlsStr] = useState((initial.mediaUrls || []).join(', '));
   const [audience, setAudience] = useState<Audience>(initialAudience);
   const [pending, setPending] = useState(false);
 

@@ -46,6 +46,13 @@ export async function autoSendTick(deliver: Deliver, options: { now?: Date } = {
   // the report tells the truth about them.
   if ((await sweepOptedOut()) > 0) await settle();
 
+  
+  const currentHour = now.getHours();
+  if (currentHour < settings.activeSendWindowStart || currentHour >= settings.activeSendWindowEnd) {
+    result.paused = 'idle'; // Paused outside business hours
+    return result;
+  }
+
   result.waiting = await waitingCount(day);
   if (result.waiting === 0) {
     result.paused = 'idle';
@@ -200,6 +207,7 @@ async function sendOne(
       campaign: {
         select: {
           id: true,
+          mediaUrls: true,
           products: { orderBy: { position: 'asc' }, select: { product: { select: { imageUrl: true } } } },
         },
       },
@@ -220,7 +228,7 @@ async function sendOne(
     return 'skipped';
   }
 
-  const imageUrl = task.campaign.products.find((row) => row.product.imageUrl)?.product.imageUrl ?? null;
+  const imageUrl = task.campaign.mediaUrls.length > 0 ? task.campaign.mediaUrls[0] : (task.campaign.products.find((row) => row.product.imageUrl)?.product.imageUrl ?? null);
   const jid = `${task.contact.phone.replace(/\D/g, '')}@s.whatsapp.net`;
 
   let externalId: string | null;
@@ -310,4 +318,108 @@ export async function autoSendStatus(campaignId: string) {
     delaySeconds: settings.autoSendDelaySeconds,
     dailyCap: settings.autoSendDailyCap,
   };
+}
+
+/**
+ * Handles incoming messages from WhatsApp.
+ */
+export async function handleIncomingMessage(msg: any, accountId: string): Promise<void> {
+  const phone = msg.key.remoteJid?.split('@')[0];
+  if (!phone) return;
+  const externalId = msg.key.id;
+  const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
+  
+  if (!text) return;
+
+  
+  const settings = await getSettings();
+  const lowerText = text.toLowerCase().trim();
+  const isOptOut = settings.optOutKeywords.some((kw) => {
+    const k = kw.toLowerCase();
+    return lowerText === k || lowerText.startsWith(k + ' ') || lowerText.endsWith(' ' + k) || lowerText.includes(' ' + k + ' ');
+  });
+
+  const contact = await db.contact.findUnique({ where: { phone } });
+
+  // TEMPORARY MARKER
+  
+  if (isOptOut) {
+    const existingOptOut = await db.suppression.findUnique({ where: { phone } });
+    if (!existingOptOut) {
+      await db.suppression.create({
+        data: {
+          phone,
+          reason: 'KEYWORD',
+          keyword: lowerText.slice(0, 50),
+          via: 'CONVERSATION',
+          optedOutOn: new Date(),
+        }
+      });
+    }
+
+    if (contact && contact.consentStatus !== 'OPTED_OUT') {
+      await db.consentEvent.create({
+        data: {
+          contactId: contact.id,
+          status: 'OPTED_OUT',
+          source: 'Auto Opt-out from Reply',
+          occurredOn: new Date(),
+          via: 'CONVERSATION',
+        }
+      });
+      await db.contact.update({
+        where: { id: contact.id },
+        data: { consentStatus: 'OPTED_OUT', consentDate: new Date() }
+      });
+    }
+  } else if (settings.botEnabled && settings.botRules && Array.isArray(settings.botRules)) {
+    // Check auto-responder rules
+    const rules = settings.botRules as any[];
+    for (const rule of rules) {
+      if (rule.trigger && rule.reply) {
+        if (lowerText === rule.trigger.toLowerCase().trim()) {
+          const newMsg = await db.chatMessage.create({
+            data: {
+              contactId: contact ? contact.id : (await db.contact.findUnique({ where: { phone } }))!.id,
+              direction: 'OUTBOUND',
+              text: rule.reply,
+              accountId,
+              isRead: true,
+            }
+          });
+          
+          const queue = await import('@/server/queue');
+          await queue.addSendChat({ messageId: newMsg.id });
+          break; // Reply to first match only
+        }
+      }
+    }
+  }
+
+
+  
+  if (contact) {
+    await db.chatMessage.create({
+      data: {
+        contactId: contact.id,
+        direction: 'INBOUND',
+        text,
+        externalId,
+        accountId,
+        isRead: false,
+      },
+    });
+  } else {
+    const newContact = await db.contact.create({ data: { phone, name: 'Unknown' } });
+    await db.chatMessage.create({
+      data: {
+        contactId: newContact.id,
+        direction: 'INBOUND',
+        text,
+        externalId,
+        accountId,
+        isRead: false,
+      },
+    });
+  }
 }

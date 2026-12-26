@@ -24,7 +24,7 @@ const talk = (input: Partial<ConversationInput>) =>
 
 async function startedCampaign() {
   const segmentId = await saveSegment(admin, null, { name: `S${Math.random()}`, description: '', rules: {} });
-  const id = await saveCampaign(admin, null, { name: 'Eid', segmentId, templateId: null, mode: 'ONE_BY_ONE', messageBody: 'Hi {name}', productIds: [], plannedOn: TODAY, ownerId: admin.id, followUpDays: 3, notes: '' });
+  const id = await saveCampaign(admin, null, { name: 'Eid', segmentId, templateId: null, mode: 'ONE_BY_ONE', messageBodyB: null, messageBody: 'Hi {name}', productIds: [], mediaUrls: [], plannedOn: TODAY, ownerId: admin.id, followUpDays: 3, notes: '' });
   await startCampaign(admin, id);
   return { id, tasks: await db.campaignTask.findMany({ where: { campaignId: id }, orderBy: { position: 'asc' } }) };
 }

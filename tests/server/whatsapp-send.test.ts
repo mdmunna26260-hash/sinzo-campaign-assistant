@@ -47,8 +47,8 @@ const people = async (...names: string[]): Promise<Contact[]> => {
 };
 
 const input = (rest: Partial<CampaignInput> = {}): CampaignInput => ({
-  name: 'Eid offer', segmentId, templateId: null, mode: 'AUTO', messageBody: 'Hi {name}, reply STOP to stop.',
-  productIds: [], plannedOn: TODAY, ownerId: admin.id, followUpDays: null, notes: '', ...rest,
+  name: 'Eid offer', segmentId, templateId: null, mode: 'AUTO', messageBodyB: null, messageBody: 'Hi {name}, reply STOP to stop.',
+  productIds: [], mediaUrls: [], plannedOn: TODAY, ownerId: admin.id, followUpDays: null, notes: '', ...rest,
 });
 
 const autoCampaign = async (rest: Partial<CampaignInput> = {}) => {

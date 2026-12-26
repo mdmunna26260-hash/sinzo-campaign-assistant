@@ -4,7 +4,7 @@ import { UserError } from './errors';
 import { log } from './log';
 
 /** Job data holds ids only. Customer details stay in Postgres. */
-export type JobData = { 'feed-sync': { runId: string; startedById: string | null; startedByName: string }; 'feed-check': undefined; reminders: undefined; 'clean-up': undefined; 'auto-send': undefined };
+export type JobData = { 'feed-sync': { runId: string; startedById: string | null; startedByName: string }; 'feed-check': undefined; reminders: undefined; 'clean-up': undefined; 'auto-send': undefined; 'send-chat': { messageId: string } };
 export type JobName = keyof JobData;
 
 export const QUEUE_NAME = 'sinzo-jobs';
@@ -55,5 +55,16 @@ export async function workerState(): Promise<WorkerState> {
     return (await within(queue.getWorkersCount(), 2000)) > 0 ? 'running' : 'stopped';
   } catch {
     return 'no-redis';
+  }
+}
+
+export async function addSendChat(data: JobData['send-chat']): Promise<void> {
+  try {
+    const queue = webQueue();
+    await within(queue.waitUntilReady(), 3000);
+    await within(queue.add('send-chat', data, { removeOnComplete: true, removeOnFail: 50 }), 3000);
+  } catch (error) {
+    log.error('enqueue_chat_failed', error);
+    throw new UserError('Could not send message, background service is down.');
   }
 }

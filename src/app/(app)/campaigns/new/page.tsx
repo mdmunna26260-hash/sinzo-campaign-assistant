@@ -24,7 +24,7 @@ export default async function NewCampaignPage() {
   const props: ComposerProps = {
     id: null,
     initial: {
-      name: '', segmentId: firstSegment?.id ?? '', templateId: null, mode: 'ONE_BY_ONE', messageBody: '', productIds: [],
+      name: '', segmentId: firstSegment?.id ?? '', templateId: null, mode: 'ONE_BY_ONE', messageBody: '', productIds: [], mediaUrls: [],
       plannedOn: today(settings.timezone), ownerId: user.id, followUpDays: settings.followUpDays, notes: '',
     },
     segments: segments.map(({ id, name }) => ({ id, name })),

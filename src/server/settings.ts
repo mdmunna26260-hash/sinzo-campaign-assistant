@@ -33,6 +33,8 @@ const SECTIONS = {
     broadcastListSize: between(1, 256),
     monthlyBroadcastLimit: optionalBetween(1, 10_000),
     openChatLinks: z.boolean(),
+    activeSendWindowStart: between(0, 23),
+    activeSendWindowEnd: between(0, 24),
     // Auto-send: WhatsApp blocks accounts that message too fast, so the app is
     // deliberately slower than it could be.
     autoSendDelaySeconds: between(10, 600),

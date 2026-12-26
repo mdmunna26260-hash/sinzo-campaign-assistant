@@ -23,7 +23,9 @@ export type CampaignInput = {
   templateId: string | null;
   mode: SendMode;
   messageBody: string;
+  messageBodyB?: string | null;
   productIds: string[];
+  mediaUrls: string[];
   plannedOn: string;
   ownerId: string;
   followUpDays: number | null;
@@ -34,6 +36,7 @@ async function readInput(input: CampaignInput) {
   const fields: Record<string, string> = {};
   const name = clean(input.name)?.slice(0, 100);
   const messageBody = cleanMultiline(input.messageBody)?.slice(0, 5000);
+  const messageBodyB = cleanMultiline(input.messageBodyB)?.slice(0, 5000) || null;
   if (!name) fields.name = 'Give the campaign a name';
   if (!input.segmentId) fields.segmentId = 'Pick who gets it';
   if (!messageBody) fields.messageBody = 'Write the message';
@@ -55,8 +58,9 @@ async function readInput(input: CampaignInput) {
     throw new UserError('Link a WhatsApp account before picking auto-send.', { mode: 'Link an account on the WhatsApp page first' });
   }
   return {
-    name: name!, messageBody: messageBody!, segmentId: segment.id, ownerId: owner.id, mode: input.mode,
+    name: name!, messageBody: messageBody!, messageBodyB, segmentId: segment.id, ownerId: owner.id, mode: input.mode,
     templateId: input.templateId || null, plannedOn: dayToDate(input.plannedOn),
+    mediaUrls: input.mediaUrls,
     // A broadcast goes to hundreds of people, so per-person reminders would only be noise.
     followUpDays: input.mode === 'ONE_BY_ONE' ? days : null,
     notes: cleanMultiline(input.notes)?.slice(0, 2000) ?? null,
@@ -87,13 +91,13 @@ async function campaignProducts(tx: Tx, campaignId: string, timezone: string): P
 }
 
 /** The same checks the composer shows, run again on the saved draft. */
-export async function checkCampaign(campaign: Pick<Campaign, 'id' | 'segmentId' | 'mode' | 'messageBody'>, client: Tx = db): Promise<Check[]> {
+export async function checkCampaign(campaign: Pick<Campaign, 'id' | 'segmentId' | 'mode' | 'messageBody' | 'messageBodyB'>, client: Tx = db): Promise<Check[]> {
   const settings = await getSettings(client);
   const products = await campaignProducts(client, campaign.id, settings.timezone);
   const segment = campaign.segmentId ? await client.segment.findUnique({ where: { id: campaign.segmentId } }) : null;
   const counts = segment ? await countSegment(readRules(segment), today(settings.timezone), client) : null;
   return checkMessage({
-    body: campaign.messageBody, mode: campaign.mode, products,
+    body: campaign.messageBody + (campaign.messageBodyB ? ' ' + campaign.messageBodyB : ''), mode: campaign.mode, products,
     staleAfterDays: settings.staleProductDays, optOutKeywords: settings.optOutKeywords, listSize: settings.broadcastListSize,
     audience: { eligible: counts?.eligible ?? 0, messagedRecently: counts?.messagedRecently ?? 0 },
   });
@@ -131,7 +135,7 @@ export async function startCampaign(actor: Actor, id: string): Promise<number> {
     const segment = await tx.segment.findUniqueOrThrow({ where: { id: campaign.segmentId! } });
     const people = await listEligible(readRules(segment), now, tx);
     const products = await campaignProducts(tx, id, settings.timezone);
-    const textFor = (name: string | null) => renderMessage(campaign.messageBody, { name, nameFallback: settings.nameFallback, products }).text;
+    const textFor = (name: string | null, isB = false) => renderMessage(isB && campaign.messageBodyB ? campaign.messageBodyB : campaign.messageBody, { name, nameFallback: settings.nameFallback, products }).text;
 
     const lists =
       campaign.mode === 'BROADCAST'
@@ -187,7 +191,7 @@ export async function rewriteUnsent(actor: Actor, id: string): Promise<number> {
     for (const part of chunk(tasks, 1000)) {
       const values = JSON.stringify(part.map((task) => ({
         id: task.id,
-        text: renderMessage(campaign.messageBody, { name: task.contact?.name ?? null, nameFallback: settings.nameFallback, products }).text,
+        text: renderMessage((index % 2 === 1 && campaign.messageBodyB) ? campaign.messageBodyB : campaign.messageBody, { name: task.contact?.name ?? null, nameFallback: settings.nameFallback, products }).text,
       })));
       await tx.$executeRaw`
         UPDATE "CampaignTask" t SET "messageText" = v."text", "updatedAt" = now()
@@ -237,8 +241,8 @@ export async function duplicateCampaign(actor: Actor, id: string): Promise<strin
     const copy = await tx.campaign.create({
       data: {
         name: `Copy of ${source.name}`.slice(0, 100), mode: source.mode, segmentId: source.segmentId, templateId: source.templateId,
-        messageBody: source.messageBody, plannedOn: dayToDate(today(settings.timezone)), ownerId: source.ownerId ?? actor.id,
-        followUpDays: source.followUpDays, notes: source.notes, createdById: actor.id,
+        messageBody: source.messageBody, messageBodyB: source.messageBodyB, plannedOn: dayToDate(today(settings.timezone)), ownerId: source.ownerId ?? actor.id,
+        followUpDays: source.followUpDays, notes: source.notes, createdById: actor.id, mediaUrls: source.mediaUrls,
         products: { create: source.products.map(({ productId, position }) => ({ productId, position })) },
       },
     });

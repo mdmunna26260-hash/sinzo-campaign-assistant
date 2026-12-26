@@ -5,7 +5,7 @@ import { text } from '@/server/form';
 import { perform } from '@/server/guard';
 import { saveFeed, saveSettings, type SettingsSection } from '@/server/settings';
 
-const SECTIONS = ['customers', 'sending', 'products', 'privacy'] as const;
+const SECTIONS = ['customers', 'sending', 'products', 'bot', 'privacy'] as const;
 const isSection = (value: string): value is SettingsSection => (SECTIONS as readonly string[]).includes(value);
 
 const on = (data: FormData, name: string) => data.get(name) === 'on';
@@ -20,8 +20,10 @@ export async function saveSection(section: string, data: FormData): Promise<Acti
     } else if (section === 'sending') {
       input = {
         followUpDays: text(data, 'followUpDays'), broadcastListSize: text(data, 'broadcastListSize'),
-        monthlyBroadcastLimit: text(data, 'monthlyBroadcastLimit'), openChatLinks: on(data, 'openChatLinks'),
+        monthlyBroadcastLimit: text(data, 'monthlyBroadcastLimit'), openChatLinks: on(data, 'openChatLinks'), activeSendWindowStart: text(data, 'activeSendWindowStart'), activeSendWindowEnd: text(data, 'activeSendWindowEnd'),
       };
+    } else if (section === 'bot') {
+      input = { botEnabled: on(data, 'botEnabled'), botRules: JSON.parse(text(data, 'botRules') || '[]') };
     } else if (section === 'products') {
       input = { staleProductDays: text(data, 'staleProductDays'), catalogCountryOfOrigin: text(data, 'catalogCountryOfOrigin') || null };
     } else {

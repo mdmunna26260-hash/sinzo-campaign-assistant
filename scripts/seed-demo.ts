@@ -125,7 +125,7 @@ async function main() {
   const offer = await text('Offer on one product');
   const past = await db.campaign.create({
     data: {
-      name: 'Winter offer on straight jeans', status: 'COMPLETED', mode: 'ONE_BY_ONE', segmentId: recent, messageBody: offer, plannedOn: dayToDate(addDays(now, -16)), ownerId: owner.id,
+      name: 'Winter offer on straight jeans', status: 'COMPLETED', mode: 'ONE_BY_ONE', segmentId: recent, messageBodyB: null, messageBody: offer, plannedOn: dayToDate(addDays(now, -16)), ownerId: owner.id,
       followUpDays: 3, startedAt: at(16), completedAt: at(14), createdById: owner.id, createdAt: at(17), products: { create: { productId: products[0]!.id } },
     },
   });
@@ -144,7 +144,7 @@ async function main() {
   }
 
   const running = await saveCampaign(owner, null, {
-    ...base, name: 'New baggy jeans', segmentId: baggy, mode: 'ONE_BY_ONE', messageBody: await text('Offer on one product'), productIds: [products[1]!.id], plannedOn: addDays(now, -1),
+    ...base, name: 'New baggy jeans', segmentId: baggy, mode: 'ONE_BY_ONE', messageBodyB: null, messageBody: await text('Offer on one product'), productIds: [products[1]!.id], plannedOn: addDays(now, -1),
   });
   await startCampaign(owner, running);
   const tasks = await db.campaignTask.findMany({ where: { campaignId: running }, orderBy: { position: 'asc' }, select: { id: true } });
@@ -152,12 +152,12 @@ async function main() {
   await updateTasks(owner, running, [tasks[1]!.id], { status: 'REPLIED' });
 
   const broadcast = await saveCampaign(owner, null, {
-    ...base, name: 'New Year arrivals', segmentId: everyone, mode: 'BROADCAST', messageBody: await text('New arrival, for broadcasts'), productIds: [products[2]!.id], plannedOn: now,
+    ...base, name: 'New Year arrivals', segmentId: everyone, mode: 'BROADCAST', messageBodyB: null, messageBody: await text('New arrival, for broadcasts'), productIds: [products[2]!.id], plannedOn: now,
   });
   await startCampaign(owner, broadcast);
 
   await saveCampaign(owner, null, {
-    ...base, name: 'White baggy jeans are back', segmentId: baggy, mode: 'ONE_BY_ONE', messageBody: await text('Reminder about a product'), productIds: [products[3]!.id], plannedOn: addDays(now, 4),
+    ...base, name: 'White baggy jeans are back', segmentId: baggy, mode: 'ONE_BY_ONE', messageBodyB: null, messageBody: await text('Reminder about a product'), productIds: [products[3]!.id], plannedOn: addDays(now, 4),
   });
 
   // ------------------------------------------------ logbook, reminders ---

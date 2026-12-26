@@ -1,6 +1,6 @@
 'use client';
 
-import {
+import { MessageCircle, 
   Ban, Bell, CalendarClock, House, Layers, LogOut, Megaphone, Menu, MessageSquareText, NotebookPen, Settings, ShoppingBag, Smartphone, UserRound, Users, History, X, type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -18,6 +18,7 @@ const DAILY: Item[] = [
   { href: '/campaigns', label: 'Campaigns', icon: Megaphone },
   { href: '/contacts', label: 'Customers', icon: Users },
   { href: '/logbook', label: 'Logbook', icon: NotebookPen },
+  { href: '/inbox', label: 'Inbox', icon: MessageCircle as any },
   { href: '/follow-ups', label: 'Follow-ups', icon: CalendarClock },
 ];
 const PREPARE: Item[] = [
