@@ -74,8 +74,10 @@ if [ "$code" != "200" ]; then
   exit 1
 fi
 
-# And through the reverse proxy, which is how visitors reach it.
-public_code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: ${app_host}" http://127.0.0.1/api/health || true)
+# And through the reverse proxy, which is how visitors reach it: HTTPS, the real
+# hostname and the real certificate, resolved to this machine.
+public_code=$(curl -s -o /dev/null -w '%{http_code}' --resolve "${app_host}:443:127.0.0.1" \
+  "https://${app_host}/api/health" || true)
 echo "https://${app_host} (via traefik) -> ${public_code}"
 if [ "$public_code" != "200" ]; then
   echo "==> the app answers locally but traefik does not forward it;"
