@@ -109,3 +109,19 @@ access token is stored on the server.
 - Nothing is sent while the account is Offline or waiting for a scan: the
   messages stay on the list and go out when the account comes back.
 
+## The public address
+
+The app answers on **https://app.sinzooffcial.com** and nowhere else.
+
+- DNS: Cloudflare record `app` → A `162.4.112.68` (DNS only, not proxied).
+- TLS: Traefik (the Dokploy ingress, which owns 80 and 443) requests the Let's
+  Encrypt certificate itself. Its route lives on the server in
+  `/etc/dokploy/traefik/dynamic/sinzo.yml` and forwards to `http://172.17.0.1:8080`.
+- The app container publishes 8080 on the docker bridge, not on `0.0.0.0`, so the
+  admin panel is not reachable over plain HTTP from the internet. `deploy.sh`
+  checks both the bridge address and the hostname through Traefik.
+- `.env` keeps `ALLOW_PLAIN_HTTP=false`, which is what makes the session cookie
+  `__Host-sinzo` (Secure). Never set it to `true` on this server.
+
+If the certificate ever fails to renew, look at
+`docker logs dokploy-traefik | grep -i acme` and check the A record still exists.
