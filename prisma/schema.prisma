@@ -379,7 +379,6 @@ model Campaign {
   tasks         CampaignTask[]
   lists         BroadcastList[]
   conversations Conversation[]
-  chatMessages  ChatMessage[]
   followUps     FollowUp[]
 
   @@index([status, plannedOn])
@@ -466,7 +465,6 @@ model CampaignTask {
 
   followUps     FollowUp[]
   conversations Conversation[]
-  chatMessages  ChatMessage[]
 
   @@unique([campaignId, contactId])
   @@index([campaignId, status, position])
