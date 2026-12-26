@@ -36,8 +36,10 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-sinzo}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sinzo}
       REDIS_URL: redis://redis:6379/0
+    # Bound to the docker bridge, not to 0.0.0.0: Traefik reaches it there and the
+    # rest of the internet does not. Visitors use https://app.sinzooffcial.com.
     ports:
-      - '${PORT:-3000}:3000'
+      - '${DOCKER_BRIDGE:-172.17.0.1}:${PORT:-3000}:3000'
     depends_on:
       db: { condition: service_healthy }
       redis: { condition: service_healthy }
