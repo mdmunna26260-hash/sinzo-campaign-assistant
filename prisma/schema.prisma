@@ -33,6 +33,7 @@ model User {
   consentEvents     ConsentEvent[]
   conversations     Conversation[]
   assignedFollowUps FollowUp[]     @relation("FollowUpAssignee")
+  assignedContacts  Contact[]      @relation("ContactAssignee")
 }
 
 model Session {
@@ -104,12 +105,15 @@ model Contact {
   /// The customer saved the business number. Needed for a broadcast to be delivered.
   savedOurNumber SavedState    @default(UNKNOWN)
   importBatchId  String?
+  assignedToId   String?
+  assignedTo     User?         @relation("ContactAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
   createdAt      DateTime      @default(now())
   updatedAt      DateTime      @updatedAt
 
   consentEvents ConsentEvent[]
   tasks         CampaignTask[]
   conversations Conversation[]
+  chatMessages  ChatMessage[]
   followUps     FollowUp[]
 
   @@index([consentStatus])
@@ -205,6 +209,7 @@ enum Availability {
 
 enum ProductSource {
   ADMIN_EXPORT
+  MANUAL
   FEED
   MOCK
 }
@@ -354,6 +359,8 @@ model Campaign {
   template     MessageTemplate? @relation(fields: [templateId], references: [id], onDelete: SetNull)
   /// Copied from the template, then edited freely for this campaign.
   messageBody  String
+  messageBodyB String?
+  mediaUrls    String[] @default([])
   plannedOn    DateTime         @db.Date
   ownerId      String?
   owner        User?            @relation("CampaignOwner", fields: [ownerId], references: [id], onDelete: SetNull)
@@ -372,6 +379,7 @@ model Campaign {
   tasks         CampaignTask[]
   lists         BroadcastList[]
   conversations Conversation[]
+  chatMessages  ChatMessage[]
   followUps     FollowUp[]
 
   @@index([status, plannedOn])
@@ -458,6 +466,7 @@ model CampaignTask {
 
   followUps     FollowUp[]
   conversations Conversation[]
+  chatMessages  ChatMessage[]
 
   @@unique([campaignId, contactId])
   @@index([campaignId, status, position])
@@ -609,8 +618,12 @@ model AppSettings {
   autoSendDelaySeconds    Int      @default(45)
   /// Auto-send: the most messages one account may send in a day.
   autoSendDailyCap        Int      @default(150)
+  activeSendWindowStart   Int      @default(9)
+  activeSendWindowEnd     Int      @default(18)
   /// Set by the demo seed. Shows a notice that the customers are made up.
   demoData                Boolean  @default(false)
+  botEnabled              Boolean  @default(false)
+  botRules                Json     @default("[]")
   updatedAt               DateTime @updatedAt
 }
 
@@ -619,4 +632,24 @@ model StoredSecret {
   key        String   @id
   ciphertext String
   updatedAt  DateTime @updatedAt
+}
+enum ChatDirection {
+  INBOUND
+  OUTBOUND
+}
+
+model ChatMessage {
+  id         String        @id @default(cuid())
+  contactId  String
+  contact    Contact       @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  direction  ChatDirection
+  text       String?
+  mediaUrl   String?
+  externalId String?
+  accountId  String?
+  isRead     Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+
+  @@index([contactId, createdAt])
+  @@index([externalId])
 }

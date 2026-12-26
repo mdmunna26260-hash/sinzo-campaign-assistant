@@ -19,7 +19,7 @@ beforeEach(async () => {
 
 const draft = (input: Partial<CampaignInput> = {}) =>
   saveCampaign(admin, null, {
-    name: 'Eid offer', segmentId, templateId: null, mode: 'ONE_BY_ONE', messageBody: 'Hi {name}, reply STOP to stop.', productIds: [],
+    name: 'Eid offer', segmentId, templateId: null, mode: 'ONE_BY_ONE', messageBody: 'Hi {name}, reply STOP to stop.', productIds: [], mediaUrls: [],
     plannedOn: TODAY, ownerId: admin.id, followUpDays: 3, notes: '', ...input,
   });
 const start = async (input: Partial<CampaignInput> = {}) => {
@@ -43,7 +43,7 @@ describe('making the send list', () => {
     const gone = await makeContact({ name: 'Opted out', agreed: true });
     await optOut(admin, [{ phone: gone.phone, reason: 'ASKED' }], { via: 'MANUAL' });
 
-    const id = await draft({ messageBody: 'Hi {name}! {product_name} is {price}: {product_link}', productIds: [product.id] });
+    const id = await draft({ messageBody: 'Hi {name}! {product_name} is {price}: {product_link}', productIds: [product.id], mediaUrls: [] });
     expect(await startCampaign(admin, id)).toBe(2);
     expect((await tasksOf(id)).map((task) => [task.contact!.name, task.messageText, task.status])).toEqual([
       ['Karim', 'Hi Karim! Fade Black is ৳1,400: https://sinzooffcial.com/products/fade-black', 'NOT_SENT'],
@@ -86,8 +86,8 @@ describe('making the send list', () => {
   test('a started campaign can no longer be edited', async () => {
     await people('Rahim');
     const id = await start();
-    const input = { name: 'New', segmentId, templateId: null, mode: 'ONE_BY_ONE', messageBody: 'Hi', productIds: [], plannedOn: TODAY, ownerId: admin.id, followUpDays: null, notes: '' } as const;
-    expect((await failure(saveCampaign(admin, id, { ...input, productIds: [] }))).message).toMatch(/Duplicate it/);
+    const input = { name: 'New', segmentId, templateId: null, mode: 'ONE_BY_ONE', messageBody: 'Hi', messageBodyB: null, productIds: [], mediaUrls: [], plannedOn: TODAY, ownerId: admin.id, followUpDays: null, notes: '' } as const;
+    expect((await failure(saveCampaign(admin, id, { ...input, productIds: [], mediaUrls: [] }))).message).toMatch(/Duplicate it/);
     expect((await failure(deleteDraft(admin, id))).message).toMatch(/Cancel/);
   });
 });
@@ -349,7 +349,7 @@ describe('changes after the messages were written', () => {
   test('a new price is noticed, and only unsent messages are rewritten', async () => {
     const product = await makeProduct();
     await people('A', 'B');
-    const id = await start({ messageBody: '{name}: {price}', productIds: [product.id] });
+    const id = await start({ messageBody: '{name}: {price}', productIds: [product.id], mediaUrls: [] });
     const [a] = await tasksOf(id);
     await updateTasks(admin, id, [a!.id], { status: 'SENT' });
     expect(await findOutdatedProducts(id)).toEqual([]);

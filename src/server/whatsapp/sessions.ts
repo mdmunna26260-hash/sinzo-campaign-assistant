@@ -19,7 +19,7 @@ export type AckState = 'DELIVERED' | 'READ' | 'FAILED';
 /** Baileys reports a number; 0 is an error, 3 delivered, 4 and 5 read. */
 const ACKS: Record<number, AckState> = { 0: 'FAILED', 3: 'DELIVERED', 4: 'READ', 5: 'READ' };
 
-export type Outgoing = { jid: string; text: string; imageUrl: string | null };
+export type Outgoing = { jid: string; text?: string; imageUrl?: string | null; documentUrl?: string | null; documentName?: string | null; audioUrl?: string | null; };
 
 type Events = {
   onQr: (qr: string) => Promise<void>;
@@ -29,6 +29,7 @@ type Events = {
   onAlive: () => void;
   /** WhatsApp's report about a message that was handed to it earlier. */
   onAck: (externalId: string, state: AckState) => Promise<void>;
+  onMessage: (message: any) => Promise<void>;
 };
 export type StartSocket = (
   dir: string,
@@ -39,8 +40,23 @@ export type StartSocket = (
 const baileysStart: StartSocket = async (dir, events) => {
   await mkdir(dir, { recursive: true });
   const { state, saveCreds } = await loadAuthState(dir);
-  const sock = makeWASocket({ auth: state });
+    const sock = makeWASocket({ 
+    auth: state,
+    printQRInTerminal: false,
+    markOnlineOnConnect: false,
+    generateHighQualityLinkPreview: true,
+    browser: ['Sinzo Campaign Assistant', 'Chrome', '20.0.04'],
+    syncFullHistory: false
+  });
   sock.ev.on('creds.update', saveCreds);
+  sock.ev.on('messages.upsert', (event) => {
+    if (event.type !== 'notify') return;
+    for (const msg of event.messages) {
+      if (!msg.key.fromMe) {
+        events.onMessage(msg, ''); // The accountId will be bound inside open()
+      }
+    }
+  });
   sock.ev.on('messages.update', (updates) => {
     for (const item of updates) {
       const id = item.key?.id;
@@ -59,12 +75,28 @@ const baileysStart: StartSocket = async (dir, events) => {
     if (update.connection === 'close') {
       const error = update.lastDisconnect?.error as { output?: { statusCode?: number } } | undefined;
       const code = error?.output?.statusCode ?? null;
-      void events.onClose(code, code === DisconnectReason.loggedOut);
+      
+      const shouldReconnect = code !== DisconnectReason.loggedOut && code !== QR_EXPIRED;
+      if (shouldReconnect) {
+        log.info('whatsapp_reconnecting', { code, msg: 'Attempting to reconnect' });
+        // Instead of completely closing it down and making the user re-scan, we just let the 
+        // tick() function restart the socket in the next cycle by keeping it 'LINKED'.
+        // Only trigger onClose if it's logged out or expired, otherwise we let the manager self-heal
+        if (code !== 515 && code !== 428) {
+           void events.onClose(code, false); 
+        } else {
+           // We forcibly kill the current handle so the next tick() revives it using saved auth
+           void events.onClose(code, false);
+        }
+      } else {
+        void events.onClose(code, true);
+      }
     }
   });
   const closable = sock as unknown as {
     end?: (reason?: Error) => void;
     sendMessage?: (jid: string, content: unknown) => Promise<{ key?: { id?: string } } | undefined>;
+    sendPresenceUpdate?: (type: string, jid: string) => Promise<void>;
   };
   return {
     end: () => {
@@ -75,8 +107,25 @@ const baileysStart: StartSocket = async (dir, events) => {
       }
     },
     // Throws when the socket is gone; the caller turns that into a failed task.
-    send: async ({ jid, text, imageUrl }) => {
-      const content = imageUrl ? { image: { url: imageUrl }, caption: text } : { text };
+    send: async ({ jid, text, imageUrl, documentUrl, documentName, audioUrl }) => {
+      try {
+        if (closable.sendPresenceUpdate) {
+          await closable.sendPresenceUpdate('composing', jid);
+          // Simulate typing delay 2 to 4 seconds
+          await new Promise(resolve => setTimeout(resolve, 2000 + Math.random() * 2000));
+        }
+      } catch (e) {
+        // ignore presence errors
+      }
+      let content: any = { text: text || '' };
+      if (imageUrl) {
+        content = { image: { url: imageUrl }, caption: text || '' };
+      } else if (documentUrl) {
+        content = { document: { url: documentUrl }, fileName: documentName || 'file', mimetype: 'application/octet-stream', caption: text || '' };
+      } else if (audioUrl) {
+        content = { audio: { url: audioUrl }, ptt: true, mimetype: 'audio/mp4' };
+      }
+      
       const sent = await closable.sendMessage?.(jid, content);
       return sent?.key?.id ?? '';
     },
@@ -94,7 +143,8 @@ type Live = { end: () => void | Promise<void>; send: (message: Outgoing) => Prom
  */
 export function createSessionManager(
   start: StartSocket = baileysStart,
-  options: { root?: string; intervalMs?: number; onAck?: (externalId: string, state: AckState) => Promise<void> } = {},
+  options: { root?: string; intervalMs?: number; onAck?: (externalId: string, state: AckState) => Promise<void>; onMessage?: (msg: any, accountId: string) => Promise<void> } = {},
+
 ) {
   const dirFor = (authDir: string) => path.join(options.root ?? authRoot(), authDir);
   const live = new Map<string, Live>();
@@ -127,12 +177,24 @@ export function createSessionManager(
           return update(row.id, { status: 'LINKED', phone, jid, qr: null, lastSeenAt: new Date() });
         },
         onAck: (externalId, state) => options.onAck?.(externalId, state) ?? Promise.resolve(),
+        onMessage: (msg) => options.onMessage?.(msg, row.id) ?? Promise.resolve(),
         onClose: (code, needsQr) => {
           const handle = live.get(row.id);
           if (handle) handle.open = false;
           live.delete(row.id);
           if (stopped || stopping) return Promise.resolve();
-          if (needsQr) return update(row.id, { status: 'WAITING', qr: null, qrAt: null, lastSeenAt: new Date() });
+          if (needsQr) {
+            return update(row.id, { status: 'WAITING', qr: null, qrAt: null, lastSeenAt: new Date() });
+          }
+          
+          // If the socket disconnected but we DON'T need a new QR code (e.g. network drop, timeout, 515 restart),
+          // we should NOT mark it OFFLINE if we can avoid it, but keeping it simple: the tick() loop restarts 
+          // anything that is LINKED but has no active socket.
+          if (code === 515 || code === 428 || code === 408) {
+            // Transient error, don't change DB status to offline so it can auto-reconnect
+            log.info('whatsapp_transient_close', { id: row.id, code });
+            return Promise.resolve();
+          }
           // WhatsApp gives up on a code nobody scanned. Show a new one instead of
           // making the person press Reconnect, but stop after a while so a page
           // left open overnight does not register forever.

@@ -5,6 +5,7 @@ import { Badge, Table, Td, Th, type BadgeTone } from '@/components/ui';
 import { formatPrice } from '@/lib/money';
 import { count } from '@/lib/text';
 import { RenameForm } from './rename-form';
+import { ProductForm } from './product-form';
 
 const STOCK: Record<string, { label: string; tone: BadgeTone }> = {
   IN_STOCK: { label: 'In stock', tone: 'ok' },
@@ -27,6 +28,9 @@ type Row = {
   stale: boolean;
   problems: string[];
   isDemo: boolean;
+  description?: string | null;
+  imageUrl?: string | null;
+  productUrl?: string | null;
 };
 
 export function ProductTable({ rows, mayManage, staleAfterDays }: { rows: Row[]; mayManage: boolean; staleAfterDays: number }) {
@@ -74,13 +78,20 @@ export function ProductTable({ rows, mayManage, staleAfterDays }: { rows: Row[];
                 {row.stale && <span className="block text-sm">over {count(staleAfterDays, 'day')} old</span>}
               </Td>
               <Td className="text-right">
-                {mayManage && (
+                {mayManage && (<>
                   <DialogButton
                     title="Name in messages"
                     content={(close) => <RenameForm id={row.id} initial={row.messageName ?? ''} onDone={close} />}
                   >
                     Rename
                   </DialogButton>
+                  <DialogButton
+                    title="Edit Product"
+                    content={(close) => <ProductForm initial={row} onDone={close} />}
+                  >
+                    Edit
+                  </DialogButton>
+                  </>
                 )}
               </Td>
             </tr>

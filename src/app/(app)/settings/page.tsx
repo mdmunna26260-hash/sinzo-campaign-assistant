@@ -44,6 +44,10 @@ export default async function SettingsPage() {
             <div className="grid gap-4 border-t border-line pt-4 sm:grid-cols-2">
               <TextField label="Seconds between auto-sends" name="autoSendDelaySeconds" type="number" min={10} max={600} defaultValue={s.autoSendDelaySeconds} required hint="One account sends this slowly, one message at a time." />
               <TextField label="Messages per account per day" name="autoSendDailyCap" type="number" min={1} max={1000} defaultValue={s.autoSendDailyCap} required hint="The account stops for the day when it gets here." />
+              <div className="flex gap-4">
+                <TextField label="Active Send Window Start (Hour 0-23)" name="activeSendWindowStart" type="number" min={0} max={23} defaultValue={s.activeSendWindowStart} required />
+                <TextField label="Active Send Window End (Hour 0-24)" name="activeSendWindowEnd" type="number" min={0} max={24} defaultValue={s.activeSendWindowEnd} required />
+              </div>
             </div>
             <SubmitButton busy="Saving…">Save sending settings</SubmitButton>
           </ActionForm>

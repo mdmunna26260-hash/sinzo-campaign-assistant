@@ -1,0 +1,3 @@
+ALTER TABLE "Campaign" ADD COLUMN "messageBodyB" TEXT;
+ALTER TABLE "AppSettings" ADD COLUMN "botEnabled" BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE "AppSettings" ADD COLUMN "botRules" JSONB NOT NULL DEFAULT '[]'::JSONB;

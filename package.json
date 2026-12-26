@@ -27,8 +27,8 @@
   "dependencies": {
     "@fontsource-variable/anek-bangla": "5.3.1",
     "@fontsource/charm": "5.3.1",
-    "@prisma/adapter-pg": "7.10.1",
-    "@prisma/client": "7.10.1",
+    "@prisma/adapter-pg": "^6.1.0",
+    "@prisma/client": "^6.1.0",
     "@whiskeysockets/baileys": "^7.3.0",
     "bullmq": "6.9.0",
     "csv-parse": "7.0.3",
@@ -48,7 +48,7 @@
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
     "@types/luxon": "^3.7.0",
-    "@types/node": "^24.0.0",
+    "@types/node": "^24.19.5",
     "@types/pg": "8.23.1",
     "@types/qrcode": "^1.5.6",
     "@types/react": "19.3.4",
@@ -56,10 +56,10 @@
     "esbuild": "0.28.2",
     "eslint": "^9.0.0",
     "eslint-config-next": "16.5.3",
-    "prisma": "7.10.1",
+    "prisma": "^6.1.0",
     "tailwindcss": "4.3.5",
     "tsx": "4.23.16",
-    "typescript": "5.9.3",
+    "typescript": "^5.9.3",
     "vitest": "5.1.2"
   }
 }

@@ -1,3 +1,4 @@
+import { handleIncomingMessage } from '@/server/whatsapp/send';
 import { existsSync } from 'node:fs';
 import { Queue, Worker, type ConnectionOptions, type Job } from 'bullmq';
 import { SYSTEM } from '@/server/actor';
@@ -25,6 +26,61 @@ const jobs: { [Name in JobName]: (data: JobData[Name]) => Promise<Record<string,
   'clean-up': async () => cleanUp(),
   // Sends what the auto-send campaigns are waiting to send, at the pace the
   // settings allow. A pass that finds nothing to do costs one query.
+  
+  'send-chat': async ({ messageId }) => {
+    const sockets = manager;
+    if (!sockets) return { status: 'no_manager' } as any;
+    
+    const db = (await import('@/server/db')).db;
+    const msg = await db.chatMessage.findUnique({
+      where: { id: messageId },
+      include: { contact: true }
+    });
+    
+    if (!msg || !msg.accountId) return { status: 'skip' } as any;
+    
+    const jid = `${msg.contact.phone.replace(/\D/g, '')}@s.whatsapp.net`;
+    
+    let imageUrl = null;
+    let documentUrl = null;
+    let audioUrl = null;
+    let documentName = null;
+    
+    if (msg.mediaUrl) {
+      let resolvedUrl = msg.mediaUrl;
+      if (resolvedUrl.startsWith('/uploads')) {
+        resolvedUrl = process.cwd() + '/public' + resolvedUrl;
+      }
+      const lower = msg.mediaUrl.toLowerCase();
+      if (lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.png') || lower.endsWith('.webp')) {
+        imageUrl = resolvedUrl;
+      } else if (lower.endsWith('.mp3') || lower.endsWith('.ogg') || lower.endsWith('.wav') || lower.endsWith('.mp4')) {
+        audioUrl = resolvedUrl;
+      } else {
+        documentUrl = resolvedUrl;
+        documentName = resolvedUrl.split('/').pop();
+      }
+    }
+    
+    try {
+      const externalId = await sockets.send(msg.accountId, {
+        jid,
+        text: msg.text || undefined,
+        imageUrl,
+        documentUrl,
+        documentName,
+        audioUrl
+      });
+      if (externalId) {
+        await db.chatMessage.update({ where: { id: messageId }, data: { externalId } });
+        return { status: 'sent', externalId } as any;
+      }
+    } catch(err) {
+      console.error('Failed to send chat', err);
+      return { status: 'error' } as any;
+    }
+  },
+
   'auto-send': async () => {
     const sockets = manager;
     if (!sockets) return;
@@ -64,6 +120,7 @@ async function start() {
   manager = createSessionManager(undefined, {
     // Delivery and read reports come back on the socket that sent the message.
     onAck: (externalId, state) => applyAck(externalId, state).then(() => undefined),
+    onMessage: (msg, accountId) => handleIncomingMessage(msg, accountId).then(() => undefined),
   });
   manager.start();
   log.info('worker_started', { timezone: tz });

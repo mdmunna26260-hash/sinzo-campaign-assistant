@@ -22,7 +22,7 @@ beforeEach(async () => {
 
 const segment = (rules: object = {}) => saveSegment(admin, null, { name: `Everyone ${Math.random()}`, description: '', rules });
 async function campaign(mode: 'ONE_BY_ONE' | 'BROADCAST' = 'ONE_BY_ONE', plannedOn = TODAY) {
-  const id = await saveCampaign(admin, null, { name: 'Eid', segmentId: await segment(), templateId: null, mode, messageBody: 'Hello, reply STOP to stop', productIds: [], plannedOn, ownerId: admin.id, followUpDays: 3, notes: '' });
+  const id = await saveCampaign(admin, null, { name: 'Eid', segmentId: await segment(), templateId: null, mode, messageBodyB: null, messageBody: 'Hello, reply STOP to stop', productIds: [], mediaUrls: [], plannedOn, ownerId: admin.id, followUpDays: 3, notes: '' });
   await startCampaign(admin, id);
   return { id, tasks: await db.campaignTask.findMany({ where: { campaignId: id }, orderBy: { position: 'asc' } }) };
 }

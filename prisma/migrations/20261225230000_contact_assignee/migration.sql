@@ -1,0 +1,2 @@
+ALTER TABLE "Contact" ADD COLUMN "assignedToId" TEXT;
+ALTER TABLE "Contact" ADD CONSTRAINT "Contact_assignedToId_fkey" FOREIGN KEY ("assignedToId") REFERENCES "User"("id") ON DELETE SET NULL ON UPDATE CASCADE;

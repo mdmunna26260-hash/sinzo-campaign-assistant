@@ -32,7 +32,7 @@ export default async function EditCampaignPage({ params }: { params: Promise<{ i
     id: campaign.id,
     initial: {
       name: campaign.name, segmentId: campaign.segmentId ?? '', templateId: campaign.templateId, mode: campaign.mode,
-      messageBody: campaign.messageBody, productIds: campaign.products.map((row) => row.productId),
+      messageBody: campaign.messageBody, messageBodyB: campaign.messageBodyB, productIds: campaign.products.map((row) => row.productId), mediaUrls: campaign.mediaUrls,
       plannedOn: dateToDay(campaign.plannedOn), ownerId: campaign.ownerId ?? user.id,
       followUpDays: campaign.followUpDays, notes: campaign.notes ?? '',
     },
