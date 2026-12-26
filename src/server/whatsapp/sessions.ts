@@ -53,7 +53,7 @@ const baileysStart: StartSocket = async (dir, events) => {
     if (event.type !== 'notify') return;
     for (const msg of event.messages) {
       if (!msg.key.fromMe) {
-        events.onMessage(msg, ''); // The accountId will be bound inside open()
+        void events.onMessage(msg); // open() has already bound the account id
       }
     }
   });

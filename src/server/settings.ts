@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { AppSettings } from '@/generated/prisma/client';
+import type { AppSettings, Prisma } from '@/generated/prisma/client';
 import { today, type Day } from '@/lib/dates';
 import { clean } from '@/lib/text';
 import type { Actor } from './actor';
@@ -42,6 +42,13 @@ const SECTIONS = {
     // auto-send works before trusting it with a list.
     autoSendDailyCap: between(1, 1000),
   }),
+  bot: z.object({
+    botEnabled: z.boolean(),
+    // Auto-replies the worker sends when an incoming message matches a trigger.
+    botRules: z
+      .array(z.object({ trigger: z.string().trim().min(1).max(60), reply: z.string().trim().min(1).max(1000) }))
+      .max(50),
+  }),
   products: z.object({
     staleProductDays: between(1, 90),
     catalogCountryOfOrigin: z.preprocess((value) => clean(String(value ?? ''))?.toUpperCase() ?? null, z.string().regex(/^[A-Z]{2}$/, 'Use the two-letter code, such as BD').nullable()),
@@ -62,7 +69,9 @@ export async function saveSettings(actor: Actor, section: SettingsSection, input
     const before = await getSettings(tx);
     const changed = (Object.keys(data) as (keyof AppSettings)[]).filter((key) => JSON.stringify(before[key]) !== JSON.stringify(data[key]));
     if (changed.length === 0) return;
-    await tx.appSettings.update({ where: { id: 1 }, data });
+    // The parsed section is a partial row; Prisma accepts it once the JSON
+    // columns (botRules) are typed as input JSON.
+    await tx.appSettings.update({ where: { id: 1 }, data: data as unknown as Prisma.AppSettingsUpdateInput });
     await audit(tx, actor, {
       action: 'settings.update', summary: `Changed the ${section} settings`,
       meta: { changes: changed.map((key) => ({ setting: key, from: JSON.stringify(before[key]), to: JSON.stringify(data[key]) })) },

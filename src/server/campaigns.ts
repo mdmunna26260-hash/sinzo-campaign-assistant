@@ -189,7 +189,7 @@ export async function rewriteUnsent(actor: Actor, id: string): Promise<number> {
     const products = await campaignProducts(tx, id, settings.timezone);
     const tasks = await tx.campaignTask.findMany({ where: { campaignId: id, status: 'NOT_SENT' }, select: { id: true, contact: { select: { name: true } } } });
     for (const part of chunk(tasks, 1000)) {
-      const values = JSON.stringify(part.map((task) => ({
+      const values = JSON.stringify(part.map((task, index) => ({
         id: task.id,
         text: renderMessage((index % 2 === 1 && campaign.messageBodyB) ? campaign.messageBodyB : campaign.messageBody, { name: task.contact?.name ?? null, nameFallback: settings.nameFallback, products }).text,
       })));

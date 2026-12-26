@@ -5,6 +5,7 @@ import { Button } from '@/components/actions';
 import { Field, Label, Input, Textarea, Select } from '@/components/ui';
 import { saveProduct } from './actions';
 import { useActionState } from 'react';
+import type { ActionResult } from '@/lib/action-result';
 
 type ProductRow = {
   id?: string;
@@ -23,17 +24,20 @@ type ProductRow = {
 
 export function ProductForm({ initial, onDone }: { initial?: ProductRow; onDone: () => void }) {
   const router = useRouter();
-  const [state, action, pending] = useActionState(async (prev: any, formData: FormData) => {
-    const res = await saveProduct(initial?.id ?? null, formData);
-    if (res.error) return res;
-    router.refresh();
-    onDone();
-    return res;
-  }, { error: null });
+  const [state, action, pending] = useActionState(
+    async (_previous: ActionResult | null, formData: FormData): Promise<ActionResult | null> => {
+      const result = await saveProduct(initial?.id ?? null, formData);
+      if (!result.ok) return result;
+      router.refresh();
+      onDone();
+      return result;
+    },
+    null,
+  );
 
   return (
     <form action={action} className="flex flex-col gap-4">
-      {state.error && <div className="text-danger">{state.error}</div>}
+      {state && !state.ok && <div className="text-danger">{state.message}</div>}
       <Field>
         <Label>Name</Label>
         <Input name="name" defaultValue={initial?.name} required />

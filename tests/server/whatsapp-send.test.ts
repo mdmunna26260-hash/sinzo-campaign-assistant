@@ -57,7 +57,7 @@ const autoCampaign = async (rest: Partial<CampaignInput> = {}) => {
   return id;
 };
 
-type Sent = { accountId: string; jid: string; text: string; imageUrl: string | null };
+type Sent = { accountId: string; jid: string; text?: string; imageUrl?: string | null };
 
 /** Records every message the sender tried to send, instead of talking to WhatsApp. */
 function fakeDeliver(outcome: () => string | null | Error = () => 'WA-1') {
